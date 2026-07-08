@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta
+      name="description"
+      content="一个简单、快速且会自动保存的今日待办清单。"
+    >
+    <title>今日待办清单</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="todo-card" aria-labelledby="page-title">
+        <header class="app-header">
+          <p class="eyebrow">TODAY</p>
+          <h1 id="page-title">今日待办清单</h1>
+          <p class="subtitle">记下今天要做的事，一件一件完成。</p>
+        </header>
+
+        <form id="task-form" class="task-form" novalidate>
+          <label class="sr-only" for="task-input">任务内容</label>
+          <div class="task-entry">
+            <input
+              id="task-input"
+              name="task"
+              type="text"
+              placeholder="例如：完成项目周报"
+              autocomplete="off"
+              maxlength="300"
+              aria-describedby="form-message"
+            >
+            <button class="add-button" type="submit">添加任务</button>
+          </div>
+          <p
+            id="form-message"
+            class="message form-message"
+            aria-live="polite"
+          ></p>
+        </form>
+
+        <p
+          id="storage-message"
+          class="message storage-message"
+          role="status"
+          aria-live="polite"
+        ></p>
+
+        <div class="list-toolbar">
+          <div class="filters" aria-label="筛选任务">
+            <button
+              class="filter-button is-active"
+              type="button"
+              data-filter="all"
+              aria-pressed="true"
+            >
+              全部
+            </button>
+            <button
+              class="filter-button"
+              type="button"
+              data-filter="active"
+              aria-pressed="false"
+            >
+              未完成
+            </button>
+            <button
+              class="filter-button"
+              type="button"
+              data-filter="completed"
+              aria-pressed="false"
+            >
+              已完成
+            </button>
+          </div>
+          <p id="task-summary" class="task-summary" aria-live="polite"></p>
+        </div>
+
+        <ul id="task-list" class="task-list" aria-label="任务列表"></ul>
+      </section>
+    </main>
+  </body>
+</html>
