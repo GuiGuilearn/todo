@@ -3,9 +3,11 @@
 const STORAGE_KEY = "today-todo.tasks.v1";
 const VALID_FILTERS = new Set(["all", "active", "completed"]);
 const SAVE_ERROR_MESSAGE = "任务暂时无法保存，刷新后可能丢失";
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const taskForm = document.querySelector("#task-form");
 const taskInput = document.querySelector("#task-input");
+const dueDateInput = document.querySelector("#due-date-input");
 const formMessage = document.querySelector("#form-message");
 const storageMessage = document.querySelector("#storage-message");
 const filterControls = document.querySelector(".filters");
@@ -30,6 +32,32 @@ function isValidTask(task) {
   );
 }
 
+function isValidDateString(value) {
+  if (typeof value !== "string" || !DATE_PATTERN.test(value)) {
+    return false;
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = createLocalDate(year, month, day);
+
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+function createLocalDate(year, month, day) {
+  const date = new Date(0);
+  date.setFullYear(year, month - 1, day);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+function normalizeDueDate(value) {
+  return isValidDateString(value) ? value : null;
+}
+
 function loadTasks() {
   try {
     const storedTasks = localStorage.getItem(STORAGE_KEY);
@@ -46,7 +74,11 @@ function loadTasks() {
 
     return parsedTasks
       .filter(isValidTask)
-      .map((task) => ({ ...task, text: task.text.trim() }));
+      .map((task) => ({
+        ...task,
+        text: task.text.trim(),
+        dueDate: normalizeDueDate(task.dueDate),
+      }));
   } catch {
     return [];
   }
@@ -86,6 +118,30 @@ function getVisibleTasks() {
   return tasks;
 }
 
+function getLocalDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function isTaskOverdue(task) {
+  return (
+    !task.completed &&
+    task.dueDate !== null &&
+    task.dueDate < getLocalDateString()
+  );
+}
+
+function formatDueDate(value) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  }).format(createLocalDate(year, month, day));
+}
+
 function createTaskElement(task) {
   const listItem = document.createElement("li");
   listItem.className = "task-item";
@@ -93,6 +149,12 @@ function createTaskElement(task) {
 
   if (task.completed) {
     listItem.classList.add("is-completed");
+  }
+
+  const isOverdue = isTaskOverdue(task);
+
+  if (isOverdue) {
+    listItem.classList.add("is-overdue");
   }
 
   const checkbox = document.createElement("input");
@@ -107,9 +169,23 @@ function createTaskElement(task) {
       : `将“${task.text}”标记为已完成`,
   );
 
+  const taskContent = document.createElement("div");
+  taskContent.className = "task-content";
+
   const taskText = document.createElement("span");
   taskText.className = "task-text";
   taskText.textContent = task.text;
+  taskContent.append(taskText);
+
+  if (task.dueDate !== null) {
+    const deadline = document.createElement("time");
+    deadline.className = "task-deadline";
+    deadline.dateTime = task.dueDate;
+    deadline.textContent = isOverdue
+      ? `已逾期 · 截止：${formatDueDate(task.dueDate)}`
+      : `截止：${formatDueDate(task.dueDate)}`;
+    taskContent.append(deadline);
+  }
 
   const deleteButton = document.createElement("button");
   deleteButton.className = "delete-button";
@@ -118,7 +194,7 @@ function createTaskElement(task) {
   deleteButton.textContent = "删除";
   deleteButton.setAttribute("aria-label", `删除任务“${task.text}”`);
 
-  listItem.append(checkbox, taskText, deleteButton);
+  listItem.append(checkbox, taskContent, deleteButton);
   return listItem;
 }
 
@@ -150,22 +226,29 @@ function render() {
   taskSummary.textContent = `共 ${tasks.length} 项，${activeCount} 项未完成`;
 }
 
-function showValidationError(message) {
+function showValidationError(message, input) {
+  clearValidationError();
   formMessage.textContent = message;
-  taskInput.setAttribute("aria-invalid", "true");
+  input.setAttribute("aria-invalid", "true");
+  input.focus();
 }
 
 function clearValidationError() {
   formMessage.textContent = "";
   taskInput.removeAttribute("aria-invalid");
+  dueDateInput.removeAttribute("aria-invalid");
 }
 
-function addTask(text) {
+function addTask(text, dueDate) {
   const trimmedText = text.trim();
 
   if (trimmedText.length === 0) {
-    showValidationError("请输入任务内容");
-    taskInput.focus();
+    showValidationError("请输入任务内容", taskInput);
+    return;
+  }
+
+  if (dueDate !== "" && !isValidDateString(dueDate)) {
+    showValidationError("请选择有效的截止日期", dueDateInput);
     return;
   }
 
@@ -174,11 +257,13 @@ function addTask(text) {
     text: trimmedText,
     completed: false,
     createdAt: Date.now(),
+    dueDate: dueDate === "" ? null : dueDate,
   });
 
   saveTasks();
   clearValidationError();
   taskInput.value = "";
+  dueDateInput.value = "";
   render();
   taskInput.focus();
 }
@@ -209,11 +294,23 @@ function deleteTask(taskId) {
 
 taskForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  addTask(taskInput.value);
+  addTask(taskInput.value, dueDateInput.value);
 });
 
 taskInput.addEventListener("input", () => {
-  if (taskInput.value.trim().length > 0) {
+  if (
+    formMessage.textContent === "请输入任务内容" &&
+    taskInput.value.trim().length > 0
+  ) {
+    clearValidationError();
+  }
+});
+
+dueDateInput.addEventListener("input", () => {
+  if (
+    formMessage.textContent === "请选择有效的截止日期" &&
+    (dueDateInput.value === "" || isValidDateString(dueDateInput.value))
+  ) {
     clearValidationError();
   }
 });
