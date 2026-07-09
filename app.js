@@ -14,9 +14,21 @@ const filterControls = document.querySelector(".filters");
 const filterButtons = document.querySelectorAll("[data-filter]");
 const taskList = document.querySelector("#task-list");
 const taskSummary = document.querySelector("#task-summary");
+const companion = document.querySelector(".companion");
+const companionRabbit = document.querySelector("#companion-rabbit");
+const companionMessage = document.querySelector("#companion-message");
+const rabbitPupils = document.querySelectorAll(".rabbit-pupil");
+const reducedMotionQuery = window.matchMedia(
+  "(prefers-reduced-motion: reduce)",
+);
+const finePointerQuery = window.matchMedia("(pointer: fine)");
 
 let tasks = loadTasks();
 let currentFilter = "all";
+let latestPointerPosition = null;
+let pupilAnimationFrame = null;
+let earResetTimer = null;
+let messageResetTimer = null;
 
 function isValidTask(task) {
   return (
@@ -292,6 +304,107 @@ function deleteTask(taskId) {
   render();
 }
 
+function resetPupils() {
+  latestPointerPosition = null;
+
+  rabbitPupils.forEach((pupil) => {
+    pupil.style.setProperty("--pupil-x", "0px");
+    pupil.style.setProperty("--pupil-y", "0px");
+  });
+}
+
+function updatePupils() {
+  pupilAnimationFrame = null;
+
+  if (
+    latestPointerPosition === null ||
+    reducedMotionQuery.matches ||
+    !finePointerQuery.matches
+  ) {
+    resetPupils();
+    return;
+  }
+
+  const rabbitBounds = companionRabbit.getBoundingClientRect();
+  const eyeCenterX = rabbitBounds.left + rabbitBounds.width / 2;
+  const eyeCenterY = rabbitBounds.top + rabbitBounds.height * 0.49;
+  const dx = latestPointerPosition.x - eyeCenterX;
+  const dy = latestPointerPosition.y - eyeCenterY;
+  const distance = Math.hypot(dx, dy);
+  const strength = Math.min(distance / 120, 1);
+  const maxOffset = 3.5;
+  const scale = distance === 0 ? 0 : (maxOffset * strength) / distance;
+  const pupilX = dx * scale;
+  const pupilY = dy * scale;
+
+  rabbitPupils.forEach((pupil) => {
+    pupil.style.setProperty("--pupil-x", `${pupilX.toFixed(2)}px`);
+    pupil.style.setProperty("--pupil-y", `${pupilY.toFixed(2)}px`);
+  });
+}
+
+function schedulePupilUpdate(event) {
+  if (
+    reducedMotionQuery.matches ||
+    !finePointerQuery.matches ||
+    event.pointerType === "touch"
+  ) {
+    return;
+  }
+
+  latestPointerPosition = { x: event.clientX, y: event.clientY };
+
+  if (pupilAnimationFrame === null) {
+    pupilAnimationFrame = requestAnimationFrame(updatePupils);
+  }
+}
+
+function handlePointerExit(event) {
+  if (event.relatedTarget === null) {
+    resetPupils();
+  }
+}
+
+function showAlertEars() {
+  companionRabbit.classList.add("is-alert");
+  clearTimeout(earResetTimer);
+  earResetTimer = setTimeout(() => {
+    companionRabbit.classList.remove("is-alert");
+    earResetTimer = null;
+  }, 600);
+}
+
+function getCompanionMessage(allTasks) {
+  if (allTasks.length === 0) {
+    return "先写下一件小事吧 🥕";
+  }
+
+  const activeCount = allTasks.filter((task) => !task.completed).length;
+  return activeCount === 0
+    ? "今天的任务都完成啦！"
+    : `还有 ${activeCount} 件，一件一件来`;
+}
+
+function restartRabbitHop() {
+  companionRabbit.classList.remove("is-hopping");
+  void companionRabbit.offsetWidth;
+  companionRabbit.classList.add("is-hopping");
+}
+
+function interactWithRabbit() {
+  showAlertEars();
+  companionMessage.textContent = getCompanionMessage(tasks);
+  companion.classList.add("is-speaking");
+  restartRabbitHop();
+
+  clearTimeout(messageResetTimer);
+  messageResetTimer = setTimeout(() => {
+    companion.classList.remove("is-speaking");
+    companionMessage.textContent = "";
+    messageResetTimer = null;
+  }, 2200);
+}
+
 taskForm.addEventListener("submit", (event) => {
   event.preventDefault();
   addTask(taskInput.value, dueDateInput.value);
@@ -357,6 +470,36 @@ taskList.addEventListener("click", (event) => {
 
   if (taskItem) {
     deleteTask(taskItem.dataset.taskId);
+  }
+});
+
+document.addEventListener("pointermove", schedulePupilUpdate);
+document.addEventListener("pointerdown", showAlertEars);
+document.documentElement.addEventListener("pointerleave", resetPupils);
+window.addEventListener("mouseout", handlePointerExit);
+window.addEventListener("blur", resetPupils);
+
+companionRabbit.addEventListener("click", interactWithRabbit);
+companionRabbit.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== " ") {
+    return;
+  }
+
+  event.preventDefault();
+  interactWithRabbit();
+});
+companionRabbit.addEventListener("animationend", () => {
+  companionRabbit.classList.remove("is-hopping");
+});
+
+reducedMotionQuery.addEventListener("change", () => {
+  if (reducedMotionQuery.matches) {
+    if (pupilAnimationFrame !== null) {
+      cancelAnimationFrame(pupilAnimationFrame);
+      pupilAnimationFrame = null;
+    }
+
+    resetPupils();
   }
 });
 
