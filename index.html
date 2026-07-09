@@ -90,5 +90,65 @@
         <ul id="task-list" class="task-list" aria-label="任务列表"></ul>
       </section>
     </main>
+
+    <div class="companion">
+      <p
+        id="companion-message"
+        class="companion-message"
+        role="status"
+        aria-live="polite"
+      ></p>
+      <button
+        id="companion-rabbit"
+        class="companion-rabbit"
+        type="button"
+        aria-label="和陪伴兔子互动"
+        aria-describedby="companion-message"
+      >
+        <svg
+          class="rabbit-illustration"
+          viewBox="0 0 96 120"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <g class="rabbit-ear rabbit-ear--left">
+            <path
+              class="rabbit-fur"
+              d="M23 55C15 40 14 13 24 5c7-5 14 6 14 20 0 13-2 24-5 32Z"
+            />
+            <path
+              class="rabbit-ear-inner"
+              d="M25 47c-4-12-5-28 0-35 4 4 6 18 4 35Z"
+            />
+          </g>
+          <g class="rabbit-ear rabbit-ear--right">
+            <path
+              class="rabbit-fur"
+              d="M63 57c-3-8-5-19-5-32 0-14 7-25 14-20 10 8 9 35 1 50Z"
+            />
+            <path
+              class="rabbit-ear-inner"
+              d="M67 47c-2-17 0-31 4-35 5 7 4 23 0 35Z"
+            />
+          </g>
+          <ellipse class="rabbit-body" cx="48" cy="91" rx="31" ry="26" />
+          <path
+            class="rabbit-arm"
+            d="M25 86c-7 3-10 9-7 13 3 3 9 0 14-5M71 86c7 3 10 9 7 13-3 3-9 0-14-5"
+          />
+          <ellipse class="rabbit-fur" cx="48" cy="62" rx="37" ry="31" />
+          <ellipse class="rabbit-cheek" cx="25" cy="71" rx="8" ry="5" />
+          <ellipse class="rabbit-cheek" cx="71" cy="71" rx="8" ry="5" />
+          <ellipse class="rabbit-eye" cx="34" cy="58" rx="9" ry="11" />
+          <ellipse class="rabbit-eye" cx="62" cy="58" rx="9" ry="11" />
+          <circle class="rabbit-pupil" cx="34" cy="59" r="4" />
+          <circle class="rabbit-pupil" cx="62" cy="59" r="4" />
+          <path class="rabbit-nose" d="M44 70q4-4 8 0-4 6-8 0Z" />
+          <path class="rabbit-mouth" d="M48 75c-1 5-6 6-9 3m9-3c1 5 6 6 9 3" />
+          <ellipse class="rabbit-foot" cx="29" cy="112" rx="15" ry="6" />
+          <ellipse class="rabbit-foot" cx="67" cy="112" rx="15" ry="6" />
+        </svg>
+      </button>
+    </div>
   </body>
 </html>

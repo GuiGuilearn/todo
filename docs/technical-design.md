@@ -220,3 +220,161 @@ currentFilter: "all" | "active" | "completed"
 10. **执行异常、可访问性和兼容性检查**：修复数据损坏、存储失败、键盘操作和布局问题。
 
 每完成一类业务操作，都应立即验证“更新运行时状态 → 保存 → 渲染 → 刷新后恢复”的完整链路，避免在最后集中处理持久化造成状态逻辑返工。
+
+## 8. 增量技术方案：右上角陪伴兔子
+
+本章节描述陪伴兔子的增量实现。现有任务数据模型、渲染流程、事件委托和 `localStorage` 约定均不修改；兔子只读取 `tasks` 以生成提示文案，不进入任务保存链路。
+
+### 8.1 DOM 与 SVG 结构
+
+在 `index.html` 的主内容之后新增一个兔子组件，结构职责如下：
+
+```html
+<div class="companion" aria-live="polite">
+  <p class="companion-message"></p>
+  <button class="companion-rabbit" type="button" aria-label="和陪伴兔子互动">
+    <svg aria-hidden="true">...</svg>
+  </button>
+</div>
+```
+
+- `.companion`：固定定位容器，负责视口位置、消息气泡和层级。
+- `.companion-rabbit`：唯一的交互入口，使用原生按钮获得键盘与辅助技术支持。
+- `<svg>`：绘制身体、眼白、瞳孔和耳朵。两只瞳孔使用独立类名或统一的 `.rabbit-pupil` 类；两只耳朵使用 `.rabbit-ear` 类，以便单独施加变换。
+- `.companion-message`：复用同一个消息节点，不为每次互动创建新节点；没有消息时隐藏。
+- SVG 为装饰内容并设置 `aria-hidden="true"`，按钮的 `aria-label` 提供可访问名称。
+
+不得在 HTML 中增加内联事件处理器。所有事件仍在 `app.js` 中注册。
+
+### 8.2 定位与响应式样式
+
+`.companion` 使用 `position: fixed` 固定在视口右上角，并设置高于应用卡片的 `z-index`。外层容器除实际按钮和消息外不拦截指针事件，可采用：
+
+```css
+.companion {
+  position: fixed;
+  inset-block-start: 1.25rem;
+  inset-inline-end: 1.25rem;
+  pointer-events: none;
+}
+
+.companion-rabbit {
+  width: 6rem;
+  height: 7.5rem;
+  pointer-events: auto;
+}
+```
+
+- 桌面端默认尺寸约为 `96 × 120px`。
+- 在现有 `34rem` 窄屏断点内，将兔子缩小到约 `68 × 84px`，边距缩小到约 `8px`。
+- 当兔子可能进入卡片区域时，增加 `.app-header` 的右侧内边距，为兔子预留空间；不得改变表单、工具栏或任务项的可操作宽度。
+- 透明的外层区域不得拦截底层控件点击。实际按钮命中区域应与兔子的可见主体接近。
+- 消息气泡显示在兔子左侧或下方，并限制最大宽度，避免超出窄屏视口。
+
+兔子的动画状态使用类控制：
+
+- `.is-alert`：耳朵竖起。
+- `.is-hopping`：兔子整体执行一次跳跃和轻微落地压缩。
+- `.is-speaking`：显示消息气泡。
+
+耳朵的 `transform-origin` 设置在耳根；基础状态和竖起状态只改变 `transform`，避免触发布局重排。跳跃同样优先使用 `transform`。
+
+### 8.3 瞳孔跟随算法
+
+在 `app.js` 中缓存兔子按钮和两个瞳孔节点。页面监听 `pointermove`，但只为具有精确指针的设备启用持续跟随。
+
+每一帧按以下步骤计算：
+
+1. 使用兔子眼部区域的 `getBoundingClientRect()` 得到眼睛中心点。
+2. 计算指针相对中心的向量 `dx`、`dy` 和距离 `distance`。
+3. 将方向归一化，并按 `min(distance / 120, 1)` 调整移动强度，避免鼠标刚离开中心时瞳孔立即贴边。
+4. 将最大移动距离限制为约 `3.5px`。
+5. 把结果写入两个瞳孔的 CSS 自定义属性 `--pupil-x`、`--pupil-y`，由 CSS 的 `transform: translate(...)` 应用。
+
+计算公式可表示为：
+
+```js
+const strength = Math.min(Math.hypot(dx, dy) / 120, 1);
+const scale = distance === 0 ? 0 : (MAX_PUPIL_OFFSET * strength) / distance;
+const pupilX = dx * scale;
+const pupilY = dy * scale;
+```
+
+高频 `pointermove` 只保存最新坐标，并通过单个 `requestAnimationFrame` 更新 DOM；已有帧尚未执行时不重复申请。`pointerleave` 或窗口失去可用指针位置时，将偏移重置为 `0`。窗口缩放或滚动后，下一帧重新读取眼部位置，不缓存失效的绝对坐标。
+
+### 8.4 全局点击与耳朵状态
+
+在 `document` 上注册一个 `pointerdown` 监听器，用于触发所有鼠标、触控笔和触屏按压反馈：
+
+1. 为兔子按钮添加 `.is-alert`。
+2. 清除上一次耳朵恢复定时器。
+3. 创建新的约 `600ms` 定时器，到期后移除 `.is-alert`。
+
+监听器不得调用 `preventDefault()` 或 `stopPropagation()`，因此不会干扰表单、筛选、复选框和删除按钮。
+
+键盘触发兔子按钮不会产生 `pointerdown`。兔子自身的 `click` 处理函数必须额外调用同一个耳朵反馈函数，确保 Enter 和空格键具有一致反馈。函数内部统一清理旧定时器，避免重复调用造成状态竞争。
+
+### 8.5 兔子专属互动
+
+兔子按钮的 `click` 处理函数执行以下流程：
+
+1. 触发耳朵竖起。
+2. 从现有 `tasks` 数组计算任务总数和 `completed === false` 的数量。
+3. 按需求文档规则选择消息，并通过 `textContent` 写入 `.companion-message`。
+4. 清除上一次消息隐藏定时器和跳跃重置任务。
+5. 重新触发 `.is-hopping` 和 `.is-speaking`，确保连续点击从头播放且只有一个气泡。
+6. 约 `2.2s` 后移除 `.is-speaking` 并清空消息文本。
+
+重新播放 CSS 跳跃动画时，应先移除 `.is-hopping`，再在下一次 `requestAnimationFrame` 中添加，或使用等效的可重复动画方案。该流程不得调用 `saveTasks()`、`render()`，也不得修改 `tasks` 和 `currentFilter`。
+
+消息选择逻辑建议封装为纯函数：
+
+```js
+function getCompanionMessage(allTasks) {
+  if (allTasks.length === 0) {
+    return "先写下一件小事吧 🥕";
+  }
+
+  const activeCount = allTasks.filter((task) => !task.completed).length;
+  return activeCount === 0
+    ? "今天的任务都完成啦！"
+    : `还有 ${activeCount} 件，一件一件来`;
+}
+```
+
+### 8.6 减少动态效果与资源清理
+
+通过 `window.matchMedia("(prefers-reduced-motion: reduce)")` 判断动态效果偏好：
+
+- 启用减少动态效果时，不注册或不执行持续的瞳孔位置更新，瞳孔保持居中。
+- CSS 中取消耳朵和消息的平滑过渡，并取消兔子跳跃关键帧；状态消息和按钮点击逻辑继续工作。
+- 偏好在页面运行期间发生变化时，应立即重置瞳孔位置并采用最新设置。
+
+运行时只保留一个瞳孔动画帧标识、一个耳朵定时器和一个消息定时器。创建新任务时不增加兔子相关监听器；兔子监听器只在页面初始化时注册一次。
+
+### 8.7 文件改动范围
+
+| 文件 | 增量改动 |
+| --- | --- |
+| `index.html` | 在主内容之后增加兔子按钮、内联 SVG 和唯一的消息气泡节点；不改动现有表单及任务列表结构。 |
+| `styles.css` | 增加兔子的固定定位、响应式尺寸、SVG 外观、眼睛/耳朵/跳跃/气泡状态和减少动态效果规则；仅在可能重叠的窄屏布局中为页头预留右侧空间。 |
+| `app.js` | 缓存兔子节点，增加瞳孔跟随、全局按压、专属点击、消息选择、动画帧和定时器清理逻辑；不修改任务数据结构与存储函数。 |
+| `docs/requirements.md` | 增加展示、交互、无障碍和验收要求。 |
+| `docs/technical-design.md` | 增加本技术实现章节。 |
+
+### 8.8 增量测试用例
+
+| 编号 | 操作 | 预期结果 |
+| --- | --- | --- |
+| R01 | 在页面不同方向移动鼠标 | 两个瞳孔朝向指针，且不超出眼白 |
+| R02 | 将鼠标移出页面 | 瞳孔恢复居中 |
+| R03 | 点击页面空白处 | 耳朵立即竖起，约 `600ms` 后恢复 |
+| R04 | 点击添加、筛选、勾选或删除控件 | 耳朵响应，原控件行为不受影响 |
+| R05 | 无任务时点击兔子 | 兔子跳跃并显示“先写下一件小事吧 🥕” |
+| R06 | 存在未完成任务时点击兔子 | 消息中的数量等于当前全部未完成任务数量 |
+| R07 | 所有任务均完成时点击兔子 | 显示“今天的任务都完成啦！” |
+| R08 | 快速连续点击兔子 | 只有一个气泡，跳跃重新播放，没有定时器堆积 |
+| R09 | 使用 Tab、Enter 和空格操作兔子 | 焦点可见，特殊互动和耳朵反馈正常 |
+| R10 | 在 `320px` 宽度下操作全部控件 | 兔子和气泡不超出视口，不遮挡主要操作 |
+| R11 | 开启减少动态效果后操作页面 | 瞳孔不持续跟随、兔子不明显跳跃，消息仍正确显示 |
+| R12 | 互动前后检查任务数组和 `localStorage` | 任务数据、筛选状态和存储内容没有因兔子互动改变 |
